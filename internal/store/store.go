@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,6 +27,9 @@ type UnreadableError struct {
 
 func (e *UnreadableError) Error() string { return fmt.Sprintf("can't read %s: %v", e.Path, e.Err) }
 func (e *UnreadableError) Unwrap() error { return e.Err }
+
+// tempPrefix marks files that are still being written.
+const tempPrefix = ".saving-"
 
 // Store reads and writes one data directory.
 type Store struct{ dir string }
@@ -91,6 +95,7 @@ func (s *Store) Update(fn func(*task.Data) error) (task.Data, error) {
 		return task.Data{}, err
 	}
 	defer unlock()
+	s.sweep()
 	d, err := s.Load()
 	if err != nil {
 		return task.Data{}, err
@@ -150,7 +155,23 @@ func (s *Store) SaveSettings(v Settings) error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return err
 	}
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	return writeJSON(s.settingsPath(), v)
+}
+
+// sweep removes half-written files left by a crash. It needs the lock: while
+// that is held, nobody else can be in the middle of a save.
+func (s *Store) sweep() {
+	entries, _ := os.ReadDir(s.dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), tempPrefix) {
+			_ = os.Remove(filepath.Join(s.dir, e.Name()))
+		}
+	}
 }
 
 func (s *Store) lock() (func(), error) {
@@ -184,7 +205,7 @@ func writeJSON(path string, v any) (err error) {
 	if real, lerr := filepath.EvalSymlinks(path); lerr == nil {
 		path = real
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".saving-*") // mode 0600
+	tmp, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*") // mode 0600
 	if err != nil {
 		return err
 	}

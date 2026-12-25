@@ -146,7 +146,7 @@ func TestFailedSaveKeepsTheOldFile(t *testing.T) {
 	}
 }
 
-func TestLeftoversOfACrashAreIgnored(t *testing.T) {
+func TestLeftoversOfACrashAreRemoved(t *testing.T) {
 	s := New(t.TempDir())
 	if _, err := s.Update(add("a")); err != nil {
 		t.Fatal(err)
@@ -157,6 +157,9 @@ func TestLeftoversOfACrashAreIgnored(t *testing.T) {
 	}
 	if d, err := s.Update(add("b")); err != nil || len(d.Tasks) != 2 {
 		t.Errorf("got %v, %v", d, err)
+	}
+	if _, err := os.Stat(half); err == nil {
+		t.Error("the leftover is still there")
 	}
 }
 
