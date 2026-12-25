@@ -18,7 +18,7 @@ main() {
 	trap 'exit 1' HUP INT TERM
 
 	echo "Downloading todo..."
-	curl -fsSL "$repo/releases/latest/download/$file" -o "$tmp/$file"
+	curl -fL --progress-bar "$repo/releases/latest/download/$file" -o "$tmp/$file"
 	curl -fsSL "$repo/releases/latest/download/$file.sha256" -o "$tmp/$file.sha256"
 	(cd "$tmp" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1) ||
 		fail "The download is damaged. Nothing was installed."
