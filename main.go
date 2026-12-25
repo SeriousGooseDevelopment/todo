@@ -92,7 +92,13 @@ func add(s *store.Store, text string, now time.Time) error {
 	return err
 }
 
+// release is set to the version number when building a release.
+var release string
+
 func version() string {
+	if release != "" {
+		return release
+	}
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		return info.Main.Version
 	}
