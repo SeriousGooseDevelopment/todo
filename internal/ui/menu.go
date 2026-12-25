@@ -34,7 +34,7 @@ func (m *Model) menuItems() []command {
 			first = append(first, c)
 		case strings.Contains(c.name, q):
 			second = append(second, c)
-		case strings.Contains(strings.ToLower(c.about), q):
+		case len(q) > 2 && strings.Contains(strings.ToLower(c.about), q):
 			third = append(third, c)
 		}
 	}

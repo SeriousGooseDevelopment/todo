@@ -58,9 +58,10 @@ type row struct {
 }
 
 type toast struct {
-	text  string
-	bad   bool
-	until time.Time
+	text   string
+	bad    bool
+	always bool // show it even while there is text in the command bar
+	until  time.Time
 }
 
 // Model is the Bubble Tea model for the whole app.
@@ -182,6 +183,9 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if k == "ctrl+c" {
 		return tea.Quit
+	}
+	if m.toast.always {
+		m.toast = toast{} // it has been read once you carry on
 	}
 	if m.broken != nil {
 		return m.brokenKey(k)
@@ -528,6 +532,7 @@ func (m *Model) brokenKey(k string) tea.Cmd {
 		m.undo = nil
 		m.load()
 		m.say(false, "Old file kept as "+filepath.Base(dst))
+		m.toast.always = true
 	}
 	return nil
 }
@@ -635,7 +640,7 @@ func (m *Model) layout() {
 }
 
 func (m *Model) say(bad bool, text string) {
-	m.toast = toast{text: text, bad: bad, until: m.clock().Add(toastTime)}
+	m.toast = toast{text: text, bad: bad, always: bad, until: m.clock().Add(toastTime)}
 }
 
 func (m *Model) saveTheme() {

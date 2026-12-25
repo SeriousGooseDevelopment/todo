@@ -518,7 +518,7 @@ func (m *Model) footerView(w int) string {
 	hints := m.hints()
 	var left string
 	switch {
-	case m.clock().Before(m.toast.until):
+	case m.clock().Before(m.toast.until) && (m.toast.always || m.idle()):
 		color := m.pal.muted
 		if m.toast.bad {
 			color = m.pal.warn
@@ -540,6 +540,9 @@ func (m *Model) footerView(w int) string {
 	}
 	return "  " + text + strings.Repeat(" ", gap) + left
 }
+
+// idle means the command bar is empty and the list has the keys.
+func (m *Model) idle() bool { return m.mode == modeList && m.input.Value() == "" }
 
 func (m *Model) previewing() bool {
 	return m.broken == nil && (m.mode == modeEdit || m.mode == modeList && !m.menuOpen()) &&
@@ -615,7 +618,7 @@ func (m *Model) hints() []hint {
 	var hs []hint
 	if any {
 		what := "done"
-		if cur.Done() {
+		if cur.Done() && !cur.completing {
 			what = "not done"
 		}
 		hs = append(hs, hint{"↑↓", "move"}, hint{"space", what})
