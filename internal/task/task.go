@@ -63,7 +63,7 @@ func (d Due) Label(now time.Time) string {
 		s = "Yesterday"
 	case diff > 1 && diff < 7:
 		s = day.Format("Monday")
-	case day.Year() == today.Year():
+	case day.Year() == today.Year() || diff > 0 && diff < 180:
 		s = day.Format("Jan 2")
 	default:
 		s = day.Format("Jan 2, 2006")

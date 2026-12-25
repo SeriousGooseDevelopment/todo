@@ -196,7 +196,7 @@ func (m *Model) mainView(w int) []string {
 	var lines []string
 	switch {
 	case m.broken != nil:
-		title, lines = "Your tasks are safe", m.brokenLines(inner)
+		title, lines = "Can't read your tasks", m.brokenLines(inner)
 	case m.mode == modeHelp:
 		title = "Help"
 		lines = m.helpLines(inner)
@@ -344,7 +344,10 @@ func (m *Model) taskLine(r row, selected bool, titleW, dueW, tagW int) string {
 		line += "  " + paint(color, fit(label, dueW))
 	}
 	if tagW > 0 {
-		tag := ansi.Truncate(m.tagText(r.Task), tagW, "…")
+		tag := m.tagText(r.Task)
+		if tagW > 1 {
+			tag = ansi.Truncate(tag, tagW, "…")
+		}
 		dot, words := ansi.Cut(tag, 0, 1), ansi.Cut(tag, 1, tagW)
 		color := p.accent
 		if r.Urgent {
@@ -483,7 +486,7 @@ func (m *Model) brokenLines(w int) []string {
 			out = append(out, "  "+style(l))
 		}
 	}
-	add(func(s string) string { return bold(p.warn, s) }, "The task file can't be read, so nothing will be changed.")
+	add(func(s string) string { return bold(p.warn, s) }, "Your task file can't be read. It stays as it is until you choose.")
 	add(func(s string) string { return paint(p.muted, s) }, m.broken.Error())
 	out = append(out, "")
 	add(func(s string) string { return paint(p.text, s) }, "r  try again")

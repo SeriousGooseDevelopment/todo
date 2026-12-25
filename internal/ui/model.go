@@ -548,7 +548,7 @@ func (m *Model) refresh() {
 	}
 	m.stats = m.data.Stats(now)
 
-	weekEnd := task.AddDays(today, 6)
+	weekEnd := task.AddDays(today, 7)
 	var ts []task.Task
 	done := map[string]*time.Time{}
 	for _, t := range m.data.Tasks {

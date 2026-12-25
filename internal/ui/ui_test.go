@@ -189,7 +189,7 @@ func TestKeysBelongToTheTextWhileTyping(t *testing.T) {
 
 func TestMenu(t *testing.T) {
 	a := open(t, t.TempDir()).press("old", "enter", "space").wait(time.Second)
-	a.press("later 2026-07-30", "enter", "soon fri", "enter", "now today", "enter")
+	a.press("later 2026-07-30", "enter", "soon wed", "enter", "now today", "enter")
 	a.press("/")
 	for _, c := range commands {
 		a.wantScreen("/" + c.name)
@@ -326,6 +326,12 @@ func TestMidnight(t *testing.T) {
 	a.wait(time.Second).wantScreen("Yesterday", "–", "1 day ")
 	a.now = a.now.Add(24 * time.Hour)
 	a.wait(time.Second).wantScreen("0 days")
+}
+
+func TestNarrowWindowKeepsTheDots(t *testing.T) {
+	a := open(t, t.TempDir()).press("milk tomorrow 5pm #shopping", "enter")
+	a.Update(tea.WindowSizeMsg{Width: 46, Height: 16})
+	a.wantScreen("Tomorrow 5pm   ●")
 }
 
 // Whatever the size, the screen has to fit exactly and never crash.

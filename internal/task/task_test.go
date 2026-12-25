@@ -100,6 +100,12 @@ func TestSort(t *testing.T) {
 	}
 }
 
+func TestDueLabelNearNewYear(t *testing.T) {
+	if got := (Due{Date: "2027-01-03"}).Label(time.Date(2026, 12, 25, 9, 0, 0, 0, time.Local)); got != "Jan 3" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestDueLabel(t *testing.T) {
 	for want, d := range map[string]Due{
 		"Today":            {Date: "2026-06-10"},
@@ -108,6 +114,7 @@ func TestDueLabel(t *testing.T) {
 		"Tuesday":          {Date: "2026-06-16"},
 		"Jun 17":           {Date: "2026-06-17"},
 		"Jan 2, 2027":      {Date: "2027-01-02"},
+		"Dec 31, 2025":     {Date: "2025-12-31"},
 	} {
 		if got := d.Label(now); got != want {
 			t.Errorf("%v is %q, want %q", d, got, want)
