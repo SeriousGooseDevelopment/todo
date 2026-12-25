@@ -69,7 +69,7 @@ func (m *Model) View() tea.View {
 		}
 	}
 	v.Content = strings.Join(out, "\n")
-	if m.broken == nil && m.mode != modeTheme {
+	if m.broken == nil && m.mode != modeTheme && !m.onList {
 		if c := m.input.Cursor(); c != nil {
 			c.X += left + 4
 			c.Y = barTop + 1
@@ -299,7 +299,7 @@ func (m *Model) taskLine(r row, selected bool, titleW, dueW, tagW int) string {
 	pointer := "  "
 	if selected {
 		color := p.accent
-		if m.input.Value() != "" && m.mode == modeList {
+		if m.input.Value() != "" && !m.onList {
 			color = p.faint // typing: the list keys are off
 		}
 		pointer = bold(color, "▸ ")
@@ -318,10 +318,15 @@ func (m *Model) taskLine(r row, selected bool, titleW, dueW, tagW int) string {
 		default:
 			circle = bold(p.accent, "✓")
 		}
-		// A line sweeps across the title, then everything fades.
+		// A line sweeps across the title. It fades just before it leaves.
 		n := ansi.StringWidth(title)
 		cut := int(math.Round(float64(n) * min(t/0.5, 1)))
-		ink := p.mix(p.accent, p.faint, (t-0.4)/0.6)
+		ink := p.mix(p.accent, p.muted, (t-0.4)/0.6)
+		if left := lingerTime - m.clock().Sub(m.completing[r.ID]); left < fadeTime {
+			out := 1 - float64(left)/float64(fadeTime)
+			ink = p.mix(p.muted, p.border, out)
+			circle = paint(p.mix(p.accent, p.border, out), "✓")
+		}
 		title = strike(ink, ansi.Cut(title, 0, cut)) + paint(p.text, ansi.Cut(title, cut, n))
 	case r.Done():
 		circle = paint(p.accent, "✓")
@@ -389,7 +394,7 @@ func (m *Model) emptyLines(w int) []string {
 	case m.view == viewWeek:
 		return two("A quiet week.", "Nothing is due in the next 7 days.")
 	case m.view == viewDone:
-		return two("Nothing finished yet.", "Press space on a task to complete it.")
+		return two("Nothing finished yet.", "Press enter on a task to complete it.")
 	}
 	return two("All done.", "Nothing left on your list.")
 }
@@ -437,12 +442,12 @@ func (m *Model) helpLines(w int) []string {
 		return out
 	}
 	keys := table("Keys", [][2]string{
-		{"enter", "add, or edit when empty"},
-		{"↑ ↓", "move"},
-		{"space", "done or not done"},
+		{"↑ ↓", "go to the list, move"},
+		{"enter", "add, or done in the list"},
+		{"tab", "edit the task"},
 		{"ctrl+d", "delete"},
 		{"ctrl+z", "undo"},
-		{"esc", "cancel or go back"},
+		{"esc", "back to typing"},
 		{"/", "all commands"},
 		{"ctrl+c", "quit"},
 	})
@@ -496,6 +501,12 @@ func (m *Model) brokenLines(w int) []string {
 }
 
 func (m *Model) barView(w int) []string {
+	st := m.input.Styles()
+	st.Focused.Text = st.Focused.Text.Foreground(m.pal.text)
+	if m.onList { // the text is waiting
+		st.Focused.Text = st.Focused.Text.Foreground(m.pal.muted)
+	}
+	m.input.SetStyles(st)
 	prompt := "❯"
 	m.input.Placeholder = "Type a task or command…"
 	switch m.mode {
@@ -528,7 +539,7 @@ func (m *Model) footerView(w int) string {
 		}
 		left = paint(color, ansi.Truncate(m.toast.text, inner, "…"))
 	case m.previewing():
-		return "  " + m.preview(inner, m.hintText(hints))
+		return "  " + m.preview(inner, hints)
 	default:
 		for len(hints) > 1 && ansi.StringWidth(m.hintText(hints)) > inner {
 			hints = hints[:len(hints)-1]
@@ -544,16 +555,16 @@ func (m *Model) footerView(w int) string {
 	return "  " + text + strings.Repeat(" ", gap) + left
 }
 
-// idle means the command bar is empty and the list has the keys.
-func (m *Model) idle() bool { return m.mode == modeList && m.input.Value() == "" }
+// idle means nothing is being typed.
+func (m *Model) idle() bool { return m.onList || m.mode == modeList && m.input.Value() == "" }
 
 func (m *Model) previewing() bool {
-	return m.broken == nil && (m.mode == modeEdit || m.mode == modeList && !m.menuOpen()) &&
+	return m.broken == nil && !m.onList && (m.mode == modeEdit || m.mode == modeList && !m.menuOpen()) &&
 		strings.TrimSpace(m.input.Value()) != ""
 }
 
 // preview shows how the typed text will be understood.
-func (m *Model) preview(w int, hints string) string {
+func (m *Model) preview(w int, keys []hint) string {
 	p := m.pal
 	now := m.clock()
 	r := parse.Text(m.input.Value(), now)
@@ -569,11 +580,13 @@ func (m *Model) preview(w int, hints string) string {
 	}
 	details := strings.Join(parts, paint(p.faint, " · "))
 	dw := ansi.StringWidth(details)
-	if n := ansi.StringWidth(hints) + 3; w-dw-n >= 16 {
-		w -= n
-		hints = "   " + hints
-	} else {
-		hints = ""
+	hints := ""
+	for ; len(keys) > 0; keys = keys[:len(keys)-1] { // as many as fit
+		if n := ansi.StringWidth(m.hintText(keys)) + 3; w-dw-n >= 16 {
+			w -= n
+			hints = "   " + m.hintText(keys)
+			break
+		}
 	}
 	title := paint(p.muted, "Give it a name")
 	if r.Title != "" {
@@ -607,8 +620,14 @@ func (m *Model) hints() []hint {
 		return []hint{{"r", "retry"}, {"n", "new list"}, {"q", "quit"}}
 	case m.mode == modeEdit:
 		return []hint{{"enter", "save"}, {"esc", "cancel"}}
+	case m.onList:
+		what := "done"
+		if cur.Done() {
+			what = "not done"
+		}
+		return []hint{{"↑↓", "move"}, {"enter", what}, {"tab", "edit"}, {"esc", "back"}}
 	case m.mode == modeFind:
-		return []hint{{"↑↓", "move"}, {"enter", "keep results"}, {"esc", "cancel"}}
+		return []hint{{"↑↓", "to results"}, {"enter", "keep results"}, {"esc", "cancel"}}
 	case m.mode == modeTheme:
 		return []hint{{"↑↓", "preview"}, {"enter", "use"}, {"esc", "cancel"}}
 	case m.mode == modeHelp:
@@ -616,12 +635,12 @@ func (m *Model) hints() []hint {
 	case m.menuOpen():
 		return []hint{{"↑↓", "move"}, {"enter", "run"}, {"tab", "complete"}, {"esc", "cancel"}}
 	case m.input.Value() != "":
-		return []hint{{"enter", "add"}, {"esc", "clear"}}
+		return []hint{{"enter", "add"}, {"↑↓", "list"}, {"esc", "clear"}}
 	}
 	var hs []hint
 	if any {
 		what := "done"
-		if cur.Done() && !cur.completing {
+		if cur.Done() {
 			what = "not done"
 		}
 		hs = append(hs, hint{"↑↓", "move"}, hint{"space", what})
@@ -631,7 +650,7 @@ func (m *Model) hints() []hint {
 	}
 	hs = append(hs, hint{"/", "menu"}, hint{"?", "help"})
 	if any && m.contentWidth() >= 100 {
-		hs = append(hs, hint{"enter", "edit"}, hint{"ctrl+d", "delete"})
+		hs = append(hs, hint{"tab", "edit"}, hint{"ctrl+d", "delete"})
 	}
 	return hs
 }

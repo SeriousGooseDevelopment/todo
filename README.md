@@ -55,17 +55,21 @@ todo buy milk tomorrow
 
 ## Shortcuts
 
-| Key | When the bar is empty | While typing |
+| Key | In the list | While typing |
 | --- | --- | --- |
-| `enter` | edit the task | add or save |
-| `↑` `↓` | move | |
+| `↑` `↓` | move | go to the list; your text waits |
+| `enter` | done or not done | add or save |
 | `space` | done or not done | a space |
+| `tab` | edit the task | |
 | `ctrl+d` | delete the task | delete the next letter |
-| `esc` | go back | cancel |
-| `/` | open the menu | |
-| `?` | help | |
+| `esc` | back to typing | cancel |
+| `/` | open the menu (empty bar) | |
+| `?` | help (empty bar) | |
 | `ctrl+z` | undo | undo |
 | `ctrl+c` | quit | quit |
+
+A finished task stays in place for 5 seconds, then leaves the list. Until then,
+`enter` brings it back. Typing any letter takes you from the list to the bar.
 
 The menu has `/find`, `/today`, `/week`, `/all`, `/done`, `/theme`, `/help` and `/quit`.
 

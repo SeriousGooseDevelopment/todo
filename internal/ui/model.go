@@ -22,6 +22,8 @@ import (
 const (
 	frameTime    = time.Second / 60
 	completeTime = 450 * time.Millisecond
+	lingerTime   = 5 * time.Second // a finished task stays visible this long
+	fadeTime     = 300 * time.Millisecond
 	flashTime    = 500 * time.Millisecond
 	toastTime    = 4 * time.Second
 	maxUndo      = 200
@@ -54,7 +56,7 @@ const (
 // row is one line of the task list.
 type row struct {
 	task.Task
-	completing bool // finished a moment ago and still animating
+	completing bool // finished moments ago and still in its old place
 }
 
 type toast struct {
@@ -80,7 +82,9 @@ type Model struct {
 	cursor  int
 	offset  int
 	mode    mode
+	onList  bool   // the list has the keys, not the command bar
 	editing string // id of the task in the command bar
+	draft   string // unfinished text to put back after editing
 	input   textinput.Model
 
 	menuCursor int
@@ -124,6 +128,7 @@ func newModel(s *store.Store, clock func() time.Time) *Model {
 type (
 	frameMsg  struct{}
 	secondMsg struct{}
+	fadeMsg   struct{} // a finished task is about to leave
 )
 
 func everySecond() tea.Cmd {
@@ -152,6 +157,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.profile = msg.Profile
 		m.applyTheme()
 	case secondMsg:
+		m.expire()
 		// Notice edits from other windows, midnight and passing deadlines.
 		if m.broken == nil && m.store.Stamp() != m.stamp {
 			m.load()
@@ -159,6 +165,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refresh()
 		}
 		return m, tea.Batch(everySecond(), m.animate())
+	case fadeMsg:
+		return m, m.animate()
 	case frameMsg:
 		return m, m.frame()
 	case tea.PasteMsg:
@@ -232,23 +240,27 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.saveEdit()
 			return nil
 		case "esc":
-			m.setMode(modeList, "")
+			m.endEdit()
 			return nil
 		case "up", "down":
 			return nil
 		}
 		return m.typeInto(msg)
 	case modeFind:
+		if m.onList {
+			return m.listKey(k, msg)
+		}
 		switch k {
 		case "enter":
 			m.setMode(modeList, "")
+			m.focusList()
+			return nil
+		case "up", "down":
+			m.focusList()
 			return nil
 		case "esc":
 			m.filter = ""
 			m.setMode(modeList, "")
-			return nil
-		}
-		if m.move(k) {
 			return nil
 		}
 		return m.typeInto(msg)
@@ -256,7 +268,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if m.menuOpen() {
 		return m.menuKey(k, msg)
 	}
-	if m.input.Value() != "" {
+	if m.input.Value() != "" && !m.onList {
 		switch k {
 		case "enter":
 			m.add()
@@ -265,20 +277,45 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.input.Reset()
 			return nil
 		case "up", "down":
+			m.focusList() // the text waits in the bar
 			return nil
 		}
 		return m.typeInto(msg)
 	}
+	return m.listKey(k, msg)
+}
+
+// focusList hands the keys to the list, if there is anything in it.
+func (m *Model) focusList() { m.onList = len(m.rows) > 0 }
+
+// listKey handles a key for the list. Anything it has no use for is typed.
+func (m *Model) listKey(k string, msg tea.KeyPressMsg) tea.Cmd {
+	empty := m.input.Value() == "" && m.mode == modeList
 	switch k {
-	case "space":
-		m.toggle()
 	case "enter":
+		// On an empty bar the first enter only steps into the list, so a
+		// second enter after adding a task doesn't complete it.
+		if !m.onList {
+			m.focusList()
+			return nil
+		}
+		return m.toggle()
+	case "space":
+		return m.toggle()
+	case "tab":
 		m.startEdit()
 	case "ctrl+d":
 		m.remove()
 	case "?":
+		if !empty {
+			return m.typeInto(msg)
+		}
 		m.mode, m.helpOffset = modeHelp, 0
 	case "esc":
+		m.onList = false
+		if !empty {
+			return nil // back to the text
+		}
 		if m.filter != "" {
 			m.filter = ""
 		} else {
@@ -289,12 +326,14 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		if !m.move(k) {
 			return m.typeInto(msg)
 		}
+		m.focusList()
 	}
 	return nil
 }
 
 // typeInto sends an event to the command bar.
 func (m *Model) typeInto(msg tea.Msg) tea.Cmd {
+	m.onList = false
 	before := m.input.Value()
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
@@ -317,7 +356,7 @@ func (m *Model) typeInto(msg tea.Msg) tea.Cmd {
 
 // setMode switches what the command bar is for and fills it with text.
 func (m *Model) setMode(md mode, text string) {
-	m.mode = md
+	m.mode, m.onList = md, false
 	if md != modeEdit {
 		m.editing = ""
 	}
@@ -401,10 +440,10 @@ func (m *Model) add() {
 	}
 }
 
-func (m *Model) toggle() {
+func (m *Model) toggle() tea.Cmd {
 	t, ok := m.selected()
 	if !ok {
-		return
+		return nil
 	}
 	now := m.clock()
 	if t.completing || !t.Done() {
@@ -417,26 +456,38 @@ func (m *Model) toggle() {
 	if !ok {
 		delete(m.completing, t.ID)
 		m.refresh()
-		return
+		return nil
 	}
 	m.remember(c)
 	if c.After.Done() {
 		m.say(false, "Done · ctrl+z to undo")
-	} else {
-		delete(m.completing, t.ID)
-		m.flashing[t.ID] = now
-		m.refresh()
-		m.say(false, "Back on the list")
+		return tea.Tick(lingerTime-fadeTime, func(time.Time) tea.Msg { return fadeMsg{} })
 	}
+	delete(m.completing, t.ID)
+	m.flashing[t.ID] = now
+	m.refresh()
+	m.say(false, "Back on the list")
+	return nil
 }
 
 func (m *Model) startEdit() {
 	t, ok := m.selected()
-	if !ok || t.completing {
+	if !ok {
 		return
+	}
+	m.draft = ""
+	if m.mode == modeList {
+		m.draft = m.input.Value()
 	}
 	m.setMode(modeEdit, parse.Format(t.Task, m.clock()))
 	m.editing = t.ID
+}
+
+// endEdit returns to the list, with any unfinished text back in the bar.
+func (m *Model) endEdit() {
+	m.setMode(modeList, m.draft)
+	m.draft = ""
+	m.focusList()
 }
 
 func (m *Model) saveEdit() {
@@ -447,7 +498,7 @@ func (m *Model) saveEdit() {
 		return
 	}
 	if old, ok := m.data.Find(id); ok && parse.Format(old, now) == m.input.Value() {
-		m.setMode(modeList, "")
+		m.endEdit()
 		return
 	}
 	c, ok := m.change(func(d *task.Data) (task.Change, error) { return d.Modify(id, r.Apply) })
@@ -456,7 +507,7 @@ func (m *Model) saveEdit() {
 	}
 	m.remember(c)
 	m.flashing[id] = now
-	m.setMode(modeList, "")
+	m.endEdit()
 	m.selectID(id)
 	m.say(false, "Saved")
 }
@@ -495,7 +546,7 @@ func (m *Model) undoLast() {
 	case last.Before == nil:
 		m.say(false, "Undid adding “"+last.After.Title+"”")
 		if m.editing == last.After.ID {
-			m.setMode(modeList, "")
+			m.endEdit()
 		}
 		return
 	case last.After == nil:
@@ -590,6 +641,7 @@ func (m *Model) refresh() {
 	if !m.selectID(selected) {
 		m.cursor = max(min(m.cursor, len(m.rows)-1), 0)
 	}
+	m.onList = m.onList && len(m.rows) > 0
 	m.layout()
 }
 
@@ -676,7 +728,14 @@ func (m *Model) animate() tea.Cmd {
 }
 
 func (m *Model) moving() bool {
-	return len(m.completing) > 0 || len(m.flashing) > 0 || m.percent != m.stats.TodayPercent()
+	now := m.clock()
+	for _, start := range m.completing {
+		// Nothing moves between the check mark and the fade at the end.
+		if age := now.Sub(start); age < completeTime || age >= lingerTime-fadeTime {
+			return true
+		}
+	}
+	return len(m.flashing) > 0 || m.percent != m.stats.TodayPercent()
 }
 
 func (m *Model) frame() tea.Cmd {
@@ -694,13 +753,23 @@ func (m *Model) frame() tea.Cmd {
 			delete(m.flashing, id)
 		}
 	}
+	m.expire()
+	if !m.moving() {
+		m.animating = false
+		return nil
+	}
+	return nextFrame()
+}
+
+// expire lets go of tasks that were finished a while ago.
+func (m *Model) expire() {
 	for id, start := range m.completing {
-		if now.Sub(start) < completeTime {
+		if m.clock().Sub(start) < lingerTime {
 			continue
 		}
 		// The row is about to leave or move down. If it is selected, let the
 		// selection pass to its neighbor instead of following it.
-		if cur, ok := m.selected(); ok && cur.ID == id && len(m.rows) > 1 {
+		if cur, ok := m.selected(); ok && cur.ID == id && cur.completing && len(m.rows) > 1 {
 			if m.cursor+1 < len(m.rows) {
 				m.cursor++
 			} else {
@@ -710,11 +779,6 @@ func (m *Model) frame() tea.Cmd {
 		delete(m.completing, id)
 		m.refresh()
 	}
-	if !m.moving() {
-		m.animating = false
-		return nil
-	}
-	return nextFrame()
 }
 
 // progress is how far an animation has come, from 0 to 1. Without one it is 1.

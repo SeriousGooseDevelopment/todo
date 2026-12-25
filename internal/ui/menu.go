@@ -76,6 +76,7 @@ func (m *Model) menuKey(k string, msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) run(name string) tea.Cmd {
 	show := func(v view) {
 		m.view, m.filter = v, ""
+		clear(m.completing) // the new view starts out settled
 		m.rows, m.cursor, m.offset = nil, 0, 0
 	}
 	next := modeList

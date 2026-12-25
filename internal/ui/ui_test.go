@@ -102,7 +102,7 @@ func TestFirstLaunch(t *testing.T) {
 func TestAddWithPreview(t *testing.T) {
 	a := open(t, t.TempDir())
 	a.press("call mom tomorrow 5pm #family !")
-	a.wantScreen("call mom   Tomorrow 5pm · #family · ● urgent", "enter add")
+	a.wantScreen("call mom   Tomorrow 5pm · #family · ● urgent", "enter add    ↑↓ list")
 	a.wantTitles("")
 	a.press("enter")
 	a.wantTitles("call mom")
@@ -122,6 +122,12 @@ func TestCompleteAndUndo(t *testing.T) {
 	if a.percent <= 0 || a.percent >= 0.5 {
 		t.Errorf("the progress bar is at %v half way", a.percent)
 	}
+	a.wait(4 * time.Second)
+	a.wantTitles("one,two,three")
+	a.wantScreen("▸ ✓  one")
+	if a.animating {
+		t.Error("frames are drawn while nothing moves")
+	}
 	a.wait(time.Second)
 	a.wantTitles("two,three")
 	a.wantScreen("▸ ○  two", "50%")
@@ -139,18 +145,18 @@ func TestCompleteAndUndo(t *testing.T) {
 
 func TestCompletingInQuickSuccession(t *testing.T) {
 	a := open(t, t.TempDir()).press("a", "enter", "b", "enter", "c", "enter", "up", "up")
-	a.press("space", "down", "space", "down").wait(time.Second)
+	a.press("space", "down", "space", "down").wait(6 * time.Second)
 	a.wantTitles("c")
 	a.press("space", "space").wait(time.Second) // changed my mind
 	a.wantTitles("c")
-	a.press("space").wait(time.Second)
+	a.press("space").wait(6 * time.Second)
 	a.wantTitles("")
 	a.wantScreen("All done.", "1 day ")
 }
 
 func TestUndoEverything(t *testing.T) {
 	a := open(t, t.TempDir())
-	a.press("milk", "enter", "enter", " tomorrow", "enter")
+	a.press("milk", "enter", "tab", " tomorrow", "enter")
 	a.wantScreen("milk", "Tomorrow")
 	a.press("ctrl+d")
 	a.wantTitles("")
@@ -166,29 +172,29 @@ func TestUndoEverything(t *testing.T) {
 }
 
 func TestEdit(t *testing.T) {
-	a := open(t, t.TempDir()).press("call mom tomorrow 5pm #family !", "enter", "enter")
+	a := open(t, t.TempDir()).press("call mom tomorrow 5pm #family !", "enter", "tab")
 	if got := a.input.Value(); got != "call mom tomorrow 5pm #family !" {
 		t.Errorf("editing starts with %q", got)
 	}
 	a.press("ctrl+u", "call dad fri", "esc").wantTitles("call mom")
-	a.press("enter", "ctrl+u", "enter").wantScreen("Give the task a name")
+	a.press("tab", "ctrl+u", "enter").wantScreen("Give the task a name")
 	a.press("call dad fri", "enter")
 	a.wantTitles("call dad")
 	a.wantScreen("Friday", "Saved")
 	n := len(a.undo)
-	if a.press("enter", "enter"); len(a.undo) != n {
+	if a.press("tab", "enter"); len(a.undo) != n {
 		t.Error("an unchanged edit was recorded")
 	}
 }
 
 func TestKeysBelongToTheTextWhileTyping(t *testing.T) {
 	a := open(t, t.TempDir()).press("a", "enter")
-	a.press("b ? / c", "up", "ctrl+d", "enter")
+	a.press("b ? / c", "ctrl+d", "enter")
 	a.wantTitles("a,b ? / c")
 }
 
 func TestMenu(t *testing.T) {
-	a := open(t, t.TempDir()).press("old", "enter", "space").wait(time.Second)
+	a := open(t, t.TempDir()).press("old", "enter", "space").wait(6 * time.Second)
 	a.press("later 2026-07-30", "enter", "soon wed", "enter", "now today", "enter")
 	a.press("/")
 	for _, c := range commands {
@@ -238,15 +244,38 @@ func quits(cmd tea.Cmd) bool {
 	return false
 }
 
+func TestListFromTheMiddleOfTyping(t *testing.T) {
+	a := open(t, t.TempDir()).press("a", "enter", "b", "enter", "new task fri")
+	a.press("up")
+	a.wantScreen("❯ new task fri", "▸ ○  b", "enter done    tab edit    esc back")
+	if a.View().Cursor != nil {
+		t.Error("the text cursor is still in the bar")
+	}
+	a.press("up", "enter").wait(time.Second).wantScreen("▸ ✓  a", "enter not done", "Done · ctrl+z")
+	a.press("tab", " edited", "enter").wantScreen("a edited", "❯ new task fri") // the draft survives
+	a.press("esc").wantScreen("enter add")
+	a.press("up", "!", "enter").wait(6 * time.Second) // typing returns to the bar
+	a.wantTitles("b,new task fri!")                   // "a" was finished, so it left
+}
+
+func TestEnterTwiceDoesNotCompleteANewTask(t *testing.T) {
+	a := open(t, t.TempDir()).press("a", "enter", "enter").wait(6 * time.Second)
+	a.wantTitles("a")
+	a.press("enter").wait(time.Second).wantScreen("▸ ✓  a")
+	a.press("enter").wait(6 * time.Second).wantTitles("a") // and back
+	a.press("enter").wait(6 * time.Second).wantTitles("")
+	a.press("up", "enter", "b", "enter").wantTitles("b")
+}
+
 func TestFind(t *testing.T) {
 	a := open(t, t.TempDir()).press("buy milk #shop", "enter", "buy bread #shop", "enter", "gym", "enter")
 	a.press("/find", "enter", "shop mi").wantTitles("buy milk")
 	a.press("esc").wantTitles("buy milk,buy bread,gym")
-	a.press("/find buy", "down", "enter")
-	a.wantScreen("Results for “buy”", "▸ ○  buy bread", "esc back")
-	a.press("space").wait(time.Second) // results include finished tasks
+	a.press("/find buy", "down", "down")
+	a.wantScreen("Results for “buy”", "▸ ○  buy bread", "enter done")
+	a.press("enter").wait(6 * time.Second) // results include finished tasks
 	a.wantTitles("buy milk,buy bread")
-	a.press("esc").wantTitles("buy milk,gym")
+	a.press("esc", "esc").wantTitles("buy milk,gym")
 	a.press("/find zzz").wantScreen("No matches")
 }
 
@@ -348,8 +377,9 @@ func TestEverySize(t *testing.T) {
 	screens := map[string]*app{
 		"list": a, "empty": open(t, t.TempDir()), "broken": open(t, broken),
 		"menu": open(t, dir).press("/"), "theme": open(t, dir).press("/theme", "enter"),
-		"help": open(t, dir).press("?"), "edit": open(t, dir).press("enter"),
+		"help": open(t, dir).press("?"), "edit": open(t, dir).press("tab"),
 		"find":   open(t, dir).press("/find 日本", "enter"),
+		"draft":  open(t, dir).press("a draft", "up"),
 		"typing": open(t, dir).press("a very long new task that goes on and on 日本語 until the edge tomorrow 5pm #home !"),
 	}
 	for name, s := range screens {
