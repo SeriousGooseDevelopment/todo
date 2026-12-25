@@ -119,7 +119,7 @@ func TestCompleteAndUndo(t *testing.T) {
 	a.wantTitles("one,two,three") // still there while it animates
 	a.wantScreen("1 day ", "Done · ctrl+z to undo")
 	a.wait(200 * time.Millisecond)
-	if a.percent <= 0 || a.percent >= 0.5 {
+	if a.percent <= 0 || a.percent >= 1.0/3 {
 		t.Errorf("the progress bar is at %v half way", a.percent)
 	}
 	a.wait(4 * time.Second)
@@ -130,7 +130,7 @@ func TestCompleteAndUndo(t *testing.T) {
 	}
 	a.wait(time.Second)
 	a.wantTitles("two,three")
-	a.wantScreen("▸ ○  two", "50%")
+	a.wantScreen("▸ ○  two", "33%")
 	if a.animating {
 		t.Error("the animation never stops")
 	}

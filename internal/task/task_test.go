@@ -74,6 +74,28 @@ func TestTodayAndWeek(t *testing.T) {
 	}
 }
 
+func TestTodayCountsTasksAddedToday(t *testing.T) {
+	yesterday := now.AddDate(0, 0, -1)
+	d := Data{Tasks: []Task{
+		{ID: "a", CreatedAt: now}, {ID: "b", CreatedAt: now}, {ID: "c", CreatedAt: now},
+		{ID: "due later", CreatedAt: now, Due: &Due{Date: "2026-07-01"}},
+		{ID: "older", CreatedAt: yesterday},
+	}}
+	check := func(done, total int) {
+		t.Helper()
+		if s := d.Stats(now); s.TodayDone != done || s.TodayTotal != total {
+			t.Errorf("today is %d of %d, want %d of %d", s.TodayDone, s.TodayTotal, done, total)
+		}
+	}
+	check(0, 4)
+	_, _ = d.Toggle("a", now)
+	check(1, 4)
+	_, _ = d.Toggle("older", now) // finishing an older task counts as well
+	check(2, 5)
+	_, _ = d.Delete("b")
+	check(2, 4)
+}
+
 func TestSort(t *testing.T) {
 	due := func(date, clock string) *Due { return &Due{Date: date, Time: clock} }
 	old := now.Add(-time.Hour)

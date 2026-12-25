@@ -29,7 +29,8 @@ func (d Data) Stats(now time.Time) Stats {
 		if t.Done() {
 			perDay[t.DoneDay()]++
 		}
-		if (t.Due != nil && t.Due.Date == today) || t.DoneDay() == today {
+		// Today's tasks are those added, due or finished today.
+		if Day(t.CreatedAt) == today || (t.Due != nil && t.Due.Date == today) || t.DoneDay() == today {
 			s.TodayTotal++
 			if t.Done() {
 				s.TodayDone++
