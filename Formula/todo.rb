@@ -1,8 +1,8 @@
 class Todo < Formula
   desc "Calm, fast to-do list for the terminal"
   homepage "https://github.com/SeriousGooseDevelopment/todo"
-  url "https://github.com/SeriousGooseDevelopment/todo/releases/download/v0.0.0/todo-macos.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  url "https://github.com/SeriousGooseDevelopment/todo/releases/download/v0.1.0/todo-macos.tar.gz"
+  sha256 "ba7e6f108b227ae50da0d4a663f724a44ad074ed00d94e58f9b49663ed4d8982"
   license "MIT"
 
   depends_on macos: :ventura
