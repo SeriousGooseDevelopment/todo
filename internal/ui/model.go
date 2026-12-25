@@ -24,6 +24,7 @@ const (
 	completeTime = 450 * time.Millisecond
 	lingerTime   = 5 * time.Second // a finished task stays visible this long
 	fadeTime     = 300 * time.Millisecond
+	doublePress  = 400 * time.Millisecond
 	flashTime    = 500 * time.Millisecond
 	toastTime    = 4 * time.Second
 	maxUndo      = 200
@@ -84,6 +85,7 @@ type Model struct {
 	mode    mode
 	onList  bool   // the list has the keys, not the command bar
 	editing string // id of the task in the command bar
+	addedAt time.Time
 	draft   string // unfinished text to put back after editing
 	input   textinput.Model
 
@@ -293,12 +295,11 @@ func (m *Model) listKey(k string, msg tea.KeyPressMsg) tea.Cmd {
 	empty := m.input.Value() == "" && m.mode == modeList
 	switch k {
 	case "enter":
-		// On an empty bar the first enter only steps into the list, so a
-		// second enter after adding a task doesn't complete it.
-		if !m.onList {
-			m.focusList()
+		// An accidental double press while adding must not complete the task.
+		if !m.onList && m.clock().Sub(m.addedAt) < doublePress {
 			return nil
 		}
+		m.focusList()
 		return m.toggle()
 	case "space":
 		return m.toggle()
@@ -434,7 +435,8 @@ func (m *Model) add() {
 	}
 	m.remember(c)
 	m.input.Reset()
-	m.flashing[t.ID] = m.clock()
+	m.addedAt = m.clock()
+	m.flashing[t.ID] = m.addedAt
 	if !m.selectID(t.ID) {
 		m.say(false, "Added to Up next")
 	}

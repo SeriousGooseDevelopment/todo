@@ -643,7 +643,7 @@ func (m *Model) hints() []hint {
 		if cur.Done() {
 			what = "not done"
 		}
-		hs = append(hs, hint{"↑↓", "move"}, hint{"space", what})
+		hs = append(hs, hint{"↑↓", "move"}, hint{"enter", what})
 	}
 	if m.filter != "" || m.view != viewNext {
 		hs = append(hs, hint{"esc", "back"})

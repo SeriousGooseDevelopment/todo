@@ -258,6 +258,17 @@ func TestListFromTheMiddleOfTyping(t *testing.T) {
 	a.wantTitles("b,new task fri!")                   // "a" was finished, so it left
 }
 
+func TestEnterChecksOffFromAnEmptyBar(t *testing.T) {
+	dir := t.TempDir()
+	open(t, dir).press("a", "enter")
+	a := open(t, dir)
+	a.wantScreen("enter done")
+	a.press("enter").wait(time.Second).wantScreen("▸ ✓  a", "enter not done")
+	if a.mode == modeEdit || a.input.Value() != "" {
+		t.Error("enter opened the editor")
+	}
+}
+
 func TestEnterTwiceDoesNotCompleteANewTask(t *testing.T) {
 	a := open(t, t.TempDir()).press("a", "enter", "enter").wait(6 * time.Second)
 	a.wantTitles("a")

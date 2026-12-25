@@ -13,7 +13,7 @@ A calm, fast to-do list for your macOS terminal.
 ╭────────────────────────────────────────────────────╮
 │ ❯ Type a task or command…                          │
 ╰────────────────────────────────────────────────────╯
-  ↑↓ move    space done    / menu    ? help
+  ↑↓ move    enter done    / menu    ? help
 ```
 
 ## Install
