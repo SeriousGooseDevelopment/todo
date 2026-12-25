@@ -10,8 +10,8 @@
 
 <p align="center"><img src="assets/demo.svg" width="720" alt="todo in a terminal: a task is typed in plain words and added, another is checked off, and the accent color is changed"></p>
 
-- **Just type.** `call mom tomorrow 5pm #family !` becomes a task with a date, a tag and a priority. A preview shows how it is read.
-- **Never leave the keyboard.** Every key that works right now is shown at the bottom.
+- **Just type.** `call mom tomorrow 5pm #family !` becomes a task with a due date, a tag and an urgent mark. A preview shows how it is read.
+- **Never leave the keyboard.** The keys you need next are shown at the bottom.
 - **See your day.** Today's progress, your streak and the last 7 days.
 - **Safe and private.** Every change is saved at once and can be undone. No account, no network, one readable file.
 
